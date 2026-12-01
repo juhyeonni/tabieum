@@ -9,7 +9,7 @@ let package = Package(
         .executable(name: "notes-export", targets: ["notes-export"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/huggingface/swift-transformers.git", exact: "1.3.5"),
+        .package(url: "https://github.com/huggingface/swift-transformers.git", exact: "1.4.0"),
     ],
     targets: [
         .target(name: "NotesCore", dependencies: [.product(name: "Tokenizers", package: "swift-transformers")]),
