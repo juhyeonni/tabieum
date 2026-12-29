@@ -136,16 +136,28 @@ struct AppleScriptNotesWriter: NoteWriter {
 }
 
 extension AppleScriptNotesWriter: InboxWriter {
-    func append(html: String, toNoteTitled title: String) async throws -> Bool {
-        try await Self.run("""
+    /// The same lookup as `showNote(titled:)`, so the note that is judged is also the one that opens.
+    func findNote(titled title: String) async throws -> InboxNote? {
+        guard let id = try await AppleScriptDailyNoteStore(templateFolder: "").existingNote(titled: title) else { return nil }
+        let found = try await Self.run("""
         tell application "Notes"
-            set found to notes whose name is \(Self.quoted(title))
-            if (count of found) is 0 then return false
-            set n to item 1 of found
-            set body of n to (body of n) & \(Self.quoted(html))
-            return true
+            set n to note id \(Self.quoted(id))
+            return {body of n, count of attachments of n, modification date of n}
         end tell
-        """).flag
+        """).items
+        guard found.count == 3 else { throw WriteFailure.failed("Notes did not report the note.") }
+        let stored = (try? CurrentNote.key(fromSelection: [id])).flatMap { try? NotesReader().note(key: $0) }
+        return InboxNote(
+            id: id, html: found[0].text, attachmentCount: found[1].number, modified: found[2].date, stored: stored?.note)
+    }
+
+    func append(html: String, toNote id: String) async throws {
+        _ = try await Self.run("""
+        tell application "Notes"
+            set n to note id \(Self.quoted(id))
+            set body of n to (body of n) & \(Self.quoted(html))
+        end tell
+        """)
     }
 
     func createNote(titled title: String, html: String) async throws {
@@ -160,6 +172,10 @@ extension AppleScriptNotesWriter: InboxWriter {
             try store.show(handle)
             return true
         }
+    }
+
+    func showNote(id: String) async throws {
+        try await AppleScriptDailyNoteStore(templateFolder: "").show(id)
     }
 }
 
