@@ -205,24 +205,38 @@ public struct NoteWriteService: Sendable {
         }
         let target = NoteTarget(account: settings.targetAccount, folder: settings.targetFolder)
         do {
-            guard let note = try await writer.resolveNote(identifier: id, scope: settings.scope, target: target) else {
-                return Self.reply(error: "No note with that id can be edited.")
-            }
-            guard !note.hasAttachments else {
-                return Self.reply(error: "This note has attachments, which an edit would remove, so it was not changed.")
-            }
-            guard abs(note.modified.timeIntervalSince(expectedModified)) <= 1.5 else {
-                return Self.reply(error: "The note changed after it was read. Read it again, then retry the edit.")
-            }
+            let note = try await editableNote(id, settings.scope, target) { abs($0.timeIntervalSince(expectedModified)) <= 1.5 }
             let place = NoteTarget(account: "", folder: note.folder)
             if let refusal = await consent(.edit, target: place, preview: Self.preview(title: note.title, html: html), settings, session) {
                 return Self.reply(error: refusal)
             }
-            try await writer.replaceBody(of: note, with: html)
+            // The note may have changed while the owner was asked. Both times come from Notes, so they must be equal.
+            let current = try await editableNote(id, settings.scope, target) { $0 == note.modified }
+            try await writer.replaceBody(of: current, with: html)
             return Self.reply(ok: true)
+        } catch let refusal as EditRefusal {
+            return Self.reply(error: refusal.reason)
         } catch {
             return failureReply(error)
         }
+    }
+
+    private struct EditRefusal: Error { let reason: String }
+
+    /// The note as Notes has it now, if an edit may replace its body.
+    private func editableNote(
+        _ id: String, _ scope: WriteScope, _ target: NoteTarget, isUnchanged: (Date) -> Bool
+    ) async throws -> ResolvedNote {
+        guard let note = try await writer.resolveNote(identifier: id, scope: scope, target: target) else {
+            throw EditRefusal(reason: "No note with that id can be edited.")
+        }
+        guard !note.hasAttachments else {
+            throw EditRefusal(reason: "This note has attachments, which an edit would remove, so it was not changed.")
+        }
+        guard isUnchanged(note.modified) else {
+            throw EditRefusal(reason: "The note changed after it was read. Read it again, then retry the edit.")
+        }
+        return note
     }
 
     private func delete(id: String, session: WriteSession) async -> String {
