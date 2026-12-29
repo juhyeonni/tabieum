@@ -46,5 +46,6 @@ while [ "$i" -lt "$pins" ]; do
   i=$((i + 1))
 done
 # A stable identity keeps Keychain "Always Allow" valid across rebuilds; the ad-hoc default changes with every build.
-codesign --force --sign "${TABIEUM_SIGN_IDENTITY:--}" "$app"
+codesign --force --options runtime --entitlements Config/App.entitlements --sign "${TABIEUM_SIGN_IDENTITY:--}" "$app"
+scripts/check-signature.sh "$app"
 echo "$app"

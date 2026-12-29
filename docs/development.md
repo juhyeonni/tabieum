@@ -7,7 +7,7 @@ You need macOS 15, Swift 6.2 or later, and either Xcode or only the Command Line
 ```sh
 swift build          # debug build
 scripts/test.sh      # run the tests
-scripts/bundle.sh    # build build/Tabieum.app (release, ad-hoc signed)
+scripts/bundle.sh    # build build/Tabieum.app (release, ad-hoc signed with the Hardened Runtime)
 open build/Tabieum.app
 ```
 
@@ -15,6 +15,7 @@ A build you make yourself is not downloaded, so macOS does not show the first-la
 
 - **Tests with only the Command Line Tools:** they ship Swift Testing, but plain `swift test` cannot find `Testing.framework` and `lib_TestingInterop.dylib`. `scripts/test.sh` adds the missing search paths and rpaths; with Xcode it runs plain `swift test`. Always run tests through the script.
 - **Keep permissions across rebuilds:** an ad-hoc build gets a new signature every time, so macOS asks again for the permissions and for Keychain access to the AI key. Create a self-signed code-signing certificate once (Keychain Access > Certificate Assistant > Create a Certificate, type Code Signing), trust it for code signing, and build with `TABIEUM_SIGN_IDENTITY="<certificate name>" scripts/bundle.sh`. The permissions then survive rebuilds.
+- **Hardened Runtime:** `scripts/bundle.sh` signs every bundle with the Hardened Runtime, ad hoc or with a certificate. The only entitlement, `com.apple.security.automation.apple-events` (the app sends Apple events to Notes), is declared in `Config/App.entitlements`. `scripts/check-signature.sh` then checks the finished bundle and fails the build when the runtime flag or that entitlement is missing, or when there is any other entitlement. To add one, change both files.
 - **Agent writes in your own builds:** the app serves write requests only to a process running its own code. An ad-hoc build's identity is its exact binary, so after a rebuild quit the running app and restart your MCP client, so that both run the same build; a build signed with a stable certificate (above) does not need that. The approved write settings are kept in the Keychain, so an ad-hoc rebuild also asks for Keychain access the first time an agent writes.
 - **Debug options:** options that are only for developing and testing the app (the caret overlay, the Vim latency readout) go in the Debug tab of Settings, not in the menu bar item or another tab.
 - **Releases:** set `VERSION` in `Config/product.env`, then run `TABIEUM_SIGN_IDENTITY="<certificate name>" scripts/release.sh`. It runs the tests, builds an arm64 and an x86_64 slice, joins them into one universal app, signs it and writes `dist/Tabieum-<version>.zip` and its SHA-256. It refuses to run without a certificate.
