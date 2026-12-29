@@ -108,6 +108,34 @@ private func writer(_ found: ResolvedNote? = note()) -> FakeWriter {
     #expect(fake.editCalls.count == 1 && fake.editCalls.first?.html == "<div>new</div>" && fake.editCalls.first?.note == note())
 }
 
+@Test(arguments: [
+    (note(modified: readAt.addingTimeInterval(60)), "changed after it was read"),
+    (note(modified: readAt.addingTimeInterval(1)), "changed after it was read"),
+    (note(modified: readAt.addingTimeInterval(-1)), "changed after it was read"),
+    (note(attachments: true), "attachments"),
+    (nil, "No note"),
+] as [(ResolvedNote?, String)])
+func aChangeWhileTheOwnerIsAskedRefusesTheEdit(found: ResolvedNote?, reason: String) async throws {
+    let fake = writer()
+    let confirmer = FakeConfirmer()
+    confirmer.whileAsking = { fake.resolved = found }
+    let reply = try parse(await service(editing(), writer: fake, confirmer: confirmer).handle(editLine(), session: WriteSession()))
+    #expect(!reply.ok && reply.error.contains(reason))
+    #expect(confirmer.timesAsked == 1 && fake.editCalls.isEmpty)
+}
+
+@Test(arguments: [ConsentMode.eachTime, .oncePerSession, .always])
+func anUnchangedNoteIsLookedUpAgainAndEditedOnce(consent: ConsentMode) async throws {
+    let fake = writer()
+    let reply = try parse(await service(editing { $0.consent = consent; $0.scope = .mcpCreated }, writer: fake)
+        .handle(editLine(), session: WriteSession()))
+    #expect(reply.ok && fake.editCalls.count == 1)
+    #expect(fake.lookupCalls.count == 2)
+    #expect(fake.lookupCalls.allSatisfy {
+        $0.id == "n1" && $0.scope == .mcpCreated && $0.target == NoteTarget(account: "iCloud", folder: "Agents")
+    })
+}
+
 @Test func createdNotesAreRememberedAcrossInstances() {
     let name = "test.\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: name)!

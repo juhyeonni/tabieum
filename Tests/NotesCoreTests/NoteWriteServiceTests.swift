@@ -51,11 +51,14 @@ final class FakeConfirmer: WriteConfirmer, @unchecked Sendable {
     private let lock = NSLock()
     private var asked = 0
     var answer: Bool? = true
+    /// Runs while the owner is being asked, to change something during the wait.
+    var whileAsking: @Sendable () -> Void = {}
 
     var timesAsked: Int { lock.withLock { asked } }
 
     func confirm(_ request: ConfirmRequest) async -> Bool {
         lock.withLock { asked += 1 }
+        whileAsking()
         guard let answer else {
             try? await Task.sleep(for: .seconds(30))
             return false
