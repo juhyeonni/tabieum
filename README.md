@@ -21,8 +21,7 @@ Tabieum is a separate app that works next to Notes; it is not a plug-in for it. 
 You need macOS 15 or later, on an Apple silicon or an Intel Mac.
 
 ```sh
-brew tap juhyeonni/tap
-brew install --cask tabieum
+brew install --cask juhyeonni/tap/tabieum
 ```
 
 Or download `Tabieum-<version>.zip` from [Releases](https://github.com/juhyeonni/tabieum/releases) (each has a `.sha256` file), unzip it and move `Tabieum.app` to Applications.
